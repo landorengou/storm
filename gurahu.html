@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>シンプル・グラフ作成ツール</title>
+  <title>グラフ作成ツール（棒・折れ線・円）</title>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -230,7 +230,7 @@
 
     <section class="panel chart-panel">
       <canvas id="chartCanvas" width="760" height="440"></canvas>
-      <div class="hint">※ 数値を変更するとグラフが自動で再描画されます。</div>
+      <div class="hint">※ 上部のプルダウンから「棒グラフ・折れ線グラフ・円グラフ」をいつでも切り替えられます。</div>
     </section>
   </main>
 
@@ -338,7 +338,6 @@
       const span = maxVal - minVal || 1;
       const zeroY = pad.top + plotH * (maxVal / span);
 
-      // 目盛り線とY軸ラベル
       const ticks = 5;
       ctx.font = "12px sans-serif";
       ctx.textAlign = "right";
@@ -360,7 +359,6 @@
         ctx.fillText(Number(val.toFixed(2)).toString(), pad.left - 10, y);
       }
 
-      // 0ライン
       ctx.strokeStyle = "#9ca3af";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -400,7 +398,7 @@
         }));
 
         ctx.strokeStyle = "#2563eb";
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         points.forEach((pt, idx) => {
           if (idx === 0) ctx.moveTo(pt.x, pt.y);
@@ -411,16 +409,21 @@
         points.forEach((pt, i) => {
           ctx.fillStyle = PALETTE[i % PALETTE.length];
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
           ctx.fill();
 
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
           ctx.fillStyle = "#1f2937";
-          ctx.font = "12px sans-serif";
+          ctx.font = "bold 12px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "bottom";
-          ctx.fillText(pt.value, pt.x, pt.y - 8);
+          ctx.fillText(pt.value, pt.x, pt.y - 10);
 
           ctx.fillStyle = "#374151";
+          ctx.font = "12px sans-serif";
           ctx.textBaseline = "top";
           ctx.fillText(pt.label, pt.x, pad.top + plotH + 12);
         });
@@ -439,7 +442,7 @@
         return;
       }
 
-      const cx = canvas.width * 0.4;
+      const cx = canvas.width * 0.38;
       const cy = canvas.height * 0.54;
       const radius = Math.min(cx - 50, cy - 50, 155);
 
@@ -447,20 +450,36 @@
       positiveRows.forEach((row, i) => {
         const sliceAngle = (row.value / total) * Math.PI * 2;
         const endAngle = startAngle + sliceAngle;
+        const color = PALETTE[i % PALETTE.length];
 
-        ctx.fillStyle = PALETTE[i % PALETTE.length];
+        ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.arc(cx, cy, radius, startAngle, endAngle);
         ctx.closePath();
         ctx.fill();
 
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const pctNum = (row.value / total) * 100;
+        if (pctNum >= 6) {
+          const midAngle = startAngle + sliceAngle / 2;
+          const lx = cx + Math.cos(midAngle) * (radius * 0.65);
+          const ly = cy + Math.sin(midAngle) * (radius * 0.65);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`${pctNum.toFixed(1)}%`, lx, ly);
+        }
+
         startAngle = endAngle;
       });
 
-      // 凡例
-      const legendX = canvas.width * 0.68;
-      let legendY = 90;
+      const legendX = canvas.width * 0.65;
+      let legendY = 92;
       ctx.font = "13px sans-serif";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
