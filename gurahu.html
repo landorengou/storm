@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>シンプル・グラフ作成ツール</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select, input, textarea, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      background: #fff;
+      color: var(--text);
+    }
+
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      transition: background 0.15s ease;
+    }
+
+    button:hover {
+      background: var(--accent-hover);
+    }
+
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    button.secondary:hover {
+      background: #f9fafb;
+    }
+
+    button.danger {
+      background: #fff;
+      color: var(--danger);
+      border-color: #fecaca;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+    }
+
+    button.danger:hover {
+      background: #fef2f2;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+    }
+
+    .add-row {
+      display: grid;
+      grid-template-columns: 1fr 100px auto;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .data-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-bottom: 16px;
+    }
+
+    .data-item {
+      display: grid;
+      grid-template-columns: 1fr 90px auto;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .data-item input {
+      padding: 6px 8px;
+      font-size: 0.9rem;
+    }
+
+    .csv-box {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .csv-box label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .csv-box textarea {
+      width: 100%;
+      height: 84px;
+      resize: vertical;
+      font-size: 0.85rem;
+      margin-bottom: 8px;
+    }
+
+    .chart-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 460px;
+      position: relative;
+    }
+
+    canvas {
+      max-width: 100%;
+      height: auto;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>グラフ作成ツール</h1>
+    <div class="toolbar">
+      <input type="text" id="chartTitle" placeholder="グラフのタイトル" value="月別データ" />
+      <select id="chartType" aria-label="グラフの種類">
+        <option value="bar">棒グラフ</option>
+        <option value="line">折れ線グラフ</option>
+        <option value="pie">円グラフ</option>
+      </select>
+      <button type="button" id="downloadBtn" class="secondary">PNGで保存</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>データの入力・編集</h2>
+
+      <form id="addForm" class="add-row">
+        <input type="text" id="labelInput" placeholder="項目名（例: 4月）" required />
+        <input type="number" id="valueInput" placeholder="数値" step="any" required />
+        <button type="submit">追加</button>
+      </form>
+
+      <div id="dataList" class="data-list"></div>
+
+      <div class="csv-box">
+        <label for="csvInput">CSV / タブ区切りテキストから一括反映（1行に「項目名, 数値」）</label>
+        <textarea id="csvInput" placeholder="1月, 120&#10;2月, 185&#10;3月, 150"></textarea>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" id="applyCsvBtn" class="secondary">テキストを反映</button>
+          <button type="button" id="clearAllBtn" class="danger">全削除</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel chart-panel">
+      <canvas id="chartCanvas" width="760" height="440"></canvas>
+      <div class="hint">※ 数値を変更するとグラフが自動で再描画されます。</div>
+    </section>
+  </main>
+
+  <script>
+    const PALETTE = [
+      "#2563eb", "#16a34a", "#f59e0b", "#ef4444",
+      "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"
+    ];
+
+    let rows = [
+      { label: "1月", value: 120 },
+      { label: "2月", value: 185 },
+      { label: "3月", value: 150 },
+      { label: "4月", value: 210 }
+    ];
+
+    const chartTitleEl = document.getElementById("chartTitle");
+    const chartTypeEl = document.getElementById("chartType");
+    const addFormEl = document.getElementById("addForm");
+    const labelInputEl = document.getElementById("labelInput");
+    const valueInputEl = document.getElementById("valueInput");
+    const dataListEl = document.getElementById("dataList");
+    const csvInputEl = document.getElementById("csvInput");
+    const applyCsvBtn = document.getElementById("applyCsvBtn");
+    const clearAllBtn = document.getElementById("clearAllBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+    const canvas = document.getElementById("chartCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function renderList() {
+      dataListEl.innerHTML = "";
+      rows.forEach((row, idx) => {
+        const item = document.createElement("div");
+        item.className = "data-item";
+
+        const labelInp = document.createElement("input");
+        labelInp.type = "text";
+        labelInp.value = row.label;
+        labelInp.addEventListener("input", (e) => {
+          rows[idx].label = e.target.value;
+          drawChart();
+        });
+
+        const valInp = document.createElement("input");
+        valInp.type = "number";
+        valInp.step = "any";
+        valInp.value = row.value;
+        valInp.addEventListener("input", (e) => {
+          const num = parseFloat(e.target.value);
+          rows[idx].value = Number.isNaN(num) ? 0 : num;
+          drawChart();
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "danger";
+        delBtn.textContent = "削除";
+        delBtn.addEventListener("click", () => {
+          rows.splice(idx, 1);
+          renderList();
+          drawChart();
+        });
+
+        item.append(labelInp, valInp, delBtn);
+        dataListEl.appendChild(item);
+      });
+    }
+
+    function drawChart() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const title = chartTitleEl.value.trim();
+      if (title) {
+        ctx.fillStyle = "#111827";
+        ctx.font = "bold 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(title, canvas.width / 2, 34);
+      }
+
+      if (!rows.length) {
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("データがありません。左側から項目を追加してください。", canvas.width / 2, canvas.height / 2);
+        return;
+      }
+
+      const type = chartTypeEl.value;
+      if (type === "pie") {
+        drawPieChart();
+      } else {
+        drawCartesianChart(type);
+      }
+    }
+
+    function drawCartesianChart(type) {
+      const pad = { top: 64, right: 32, bottom: 72, left: 68 };
+      const plotW = canvas.width - pad.left - pad.right;
+      const plotH = canvas.height - pad.top - pad.bottom;
+
+      const maxVal = Math.max(0, ...rows.map(r => r.value));
+      const minVal = Math.min(0, ...rows.map(r => r.value));
+      const span = maxVal - minVal || 1;
+      const zeroY = pad.top + plotH * (maxVal / span);
+
+      // 目盛り線とY軸ラベル
+      const ticks = 5;
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i <= ticks; i++) {
+        const ratio = i / ticks;
+        const val = minVal + span * ratio;
+        const y = pad.top + plotH * (1 - ratio);
+
+        ctx.strokeStyle = "#e5e7eb";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#6b7280";
+        ctx.fillText(Number(val.toFixed(2)).toString(), pad.left - 10, y);
+      }
+
+      // 0ライン
+      ctx.strokeStyle = "#9ca3af";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, zeroY);
+      ctx.lineTo(pad.left + plotW, zeroY);
+      ctx.stroke();
+
+      const stepX = plotW / rows.length;
+
+      if (type === "bar") {
+        const barW = Math.min(64, stepX * 0.6);
+        rows.forEach((row, i) => {
+          const cx = pad.left + stepX * (i + 0.5);
+          const yVal = pad.top + plotH * (1 - (row.value - minVal) / span);
+          const h = Math.abs(yVal - zeroY);
+          const topY = Math.min(yVal, zeroY);
+
+          ctx.fillStyle = PALETTE[i % PALETTE.length];
+          ctx.fillRect(cx - barW / 2, topY, barW, h);
+
+          ctx.fillStyle = "#1f2937";
+          ctx.font = "12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = row.value >= 0 ? "bottom" : "top";
+          ctx.fillText(row.value, cx, row.value >= 0 ? topY - 4 : topY + h + 4);
+
+          ctx.fillStyle = "#374151";
+          ctx.textBaseline = "top";
+          ctx.fillText(row.label, cx, pad.top + plotH + 12);
+        });
+      } else if (type === "line") {
+        const points = rows.map((row, i) => ({
+          x: pad.left + stepX * (i + 0.5),
+          y: pad.top + plotH * (1 - (row.value - minVal) / span),
+          label: row.label,
+          value: row.value
+        }));
+
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        points.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+
+        points.forEach((pt, i) => {
+          ctx.fillStyle = PALETTE[i % PALETTE.length];
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#1f2937";
+          ctx.font = "12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(pt.value, pt.x, pt.y - 8);
+
+          ctx.fillStyle = "#374151";
+          ctx.textBaseline = "top";
+          ctx.fillText(pt.label, pt.x, pad.top + plotH + 12);
+        });
+      }
+    }
+
+    function drawPieChart() {
+      const positiveRows = rows.filter(r => r.value > 0);
+      const total = positiveRows.reduce((sum, r) => sum + r.value, 0);
+
+      if (total <= 0) {
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("円グラフには0より大きい数値が必要です。", canvas.width / 2, canvas.height / 2);
+        return;
+      }
+
+      const cx = canvas.width * 0.4;
+      const cy = canvas.height * 0.54;
+      const radius = Math.min(cx - 50, cy - 50, 155);
+
+      let startAngle = -Math.PI / 2;
+      positiveRows.forEach((row, i) => {
+        const sliceAngle = (row.value / total) * Math.PI * 2;
+        const endAngle = startAngle + sliceAngle;
+
+        ctx.fillStyle = PALETTE[i % PALETTE.length];
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fill();
+
+        startAngle = endAngle;
+      });
+
+      // 凡例
+      const legendX = canvas.width * 0.68;
+      let legendY = 90;
+      ctx.font = "13px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+
+      positiveRows.forEach((row, i) => {
+        const pct = ((row.value / total) * 100).toFixed(1);
+        ctx.fillStyle = PALETTE[i % PALETTE.length];
+        ctx.fillRect(legendX, legendY - 7, 14, 14);
+
+        ctx.fillStyle = "#1f2937";
+        ctx.fillText(`${row.label}: ${row.value} (${pct}%)`, legendX + 22, legendY);
+        legendY += 28;
+      });
+    }
+
+    addFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const label = labelInputEl.value.trim();
+      const value = parseFloat(valueInputEl.value);
+      if (!label || Number.isNaN(value)) return;
+      rows.push({ label, value });
+      labelInputEl.value = "";
+      valueInputEl.value = "";
+      labelInputEl.focus();
+      renderList();
+      drawChart();
+    });
+
+    applyCsvBtn.addEventListener("click", () => {
+      const lines = csvInputEl.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        const parts = line.split(/[,\t]/).map(s => s.trim());
+        if (parts.length >= 2) {
+          const num = parseFloat(parts[1]);
+          if (parts[0] && !Number.isNaN(num)) {
+            parsed.push({ label: parts[0], value: num });
+          }
+        }
+      }
+      if (parsed.length) {
+        rows = parsed;
+        renderList();
+        drawChart();
+      }
+    });
+
+    clearAllBtn.addEventListener("click", () => {
+      rows = [];
+      renderList();
+      drawChart();
+    });
+
+    chartTitleEl.addEventListener("input", drawChart);
+    chartTypeEl.addEventListener("change", drawChart);
+
+    downloadBtn.addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = `${chartTitleEl.value.trim() || "chart"}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    });
+
+    renderList();
+    drawChart();
+  </script>
+</body>
+</html>
