@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>天気予報 | storm</title>
+  <link rel="icon" href="mansyuboal-_1_.ico">
+  <style>
+    :root {
+      --ink: #173b50;
+      --blue: #2389c2;
+      --pale: #edf7fc;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+      display: grid;
+      place-items: center;
+      color: var(--ink);
+      font-family: sans-serif;
+      background:
+        radial-gradient(circle at 20% 10%, #ffffffaa, transparent 25%),
+        linear-gradient(135deg, #75bfe5, #38a4e38c);
+    }
+
+    .app {
+      width: min(860px, 100%);
+      padding: 28px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, .94);
+      box-shadow: 0 16px 40px rgba(21, 91, 131, .16);
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      text-align: center;
+    }
+
+    .search {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      max-width: 560px;
+      margin: 0 auto 22px;
+    }
+
+    input,
+    button {
+      min-height: 48px;
+      border-radius: 10px;
+      font: inherit;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cfe2ed;
+    }
+
+    button {
+      padding: 10px 16px;
+      border: none;
+      background: var(--blue);
+      color: white;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #d7eeff;
+      color: var(--ink);
+    }
+
+    .status {
+      min-height: 24px;
+      text-align: center;
+      color: #607681;
+    }
+
+    .current {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 18px;
+      max-width: 560px;
+      margin: 12px auto;
+      padding: 20px;
+      border-radius: 18px;
+      background: var(--pale);
+    }
+
+    .weather-icon {
+      font-size: 4.2rem;
+      line-height: 1;
+    }
+
+    .temperature {
+      font-size: 3rem;
+      font-weight: bold;
+    }
+
+    .details {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .detail {
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .72);
+      text-align: center;
+    }
+
+    .forecast {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-top: 20px;
+    }
+
+    .day {
+      min-width: 0;
+      padding: 14px 6px;
+      border-radius: 12px;
+      background: var(--pale);
+      text-align: center;
+    }
+
+    .day-icon {
+      font-size: 2rem;
+      margin: 8px 0;
+    }
+
+    .home {
+      display: inline-block;
+      margin-top: 20px;
+      color: var(--ink);
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    @media (max-width: 700px) {
+      body { padding: 10px; }
+      .app { padding: 18px; }
+      .forecast {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .forecast .day:last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .search { grid-template-columns: 1fr; }
+      .current { grid-template-columns: 1fr; text-align: center; }
+      .details { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>天気予報</h1>
+
+    <form id="search-form" class="search">
+      <input
+        id="city"
+        type="search"
+        value="Tokyo"
+        placeholder="都市名を入力"
+        aria-label="都市名"
+        required
+      >
+      <button type="submit">検索</button>
+    </form>
+
+    <div id="status" class="status" aria-live="polite"></div>
+    <section id="weather"></section>
+    <a class="home" href="index.html">← トップへ戻る</a>
+  </main>
+
+  <script>
+    const weatherDescriptions = [
+      "快晴", "ほぼ晴れ", "一部曇り", "曇り",
+      "霧", "霧雨", "霧雨", "霧雨",
+      "にわか雨", "にわか雨", "にわか雨",
+      "にわか雨", "にわか雪", "にわか雪",
+      "にわか雪", "にわか雪", "にわか雪",
+      "にわか雨", "にわか雪",
+      "雷雨", "雷雨", "雷雨", "雷雨"
+    ];
+
+    function weatherIcon(code) {
+      if (code === 0) return "☀️";
+      if (code <= 3) return "⛅";
+      if (code <= 48) return "🌫️";
+      if (code >= 71 && code <= 77) return "🌨️";
+      if (code >= 85 && code <= 86) return "🌨️";
+      if (code >= 95) return "⛈️";
+      return "🌧️";
+    }
+
+    async function searchCity(name) {
+      const status = document.getElementById("status");
+      const container = document.getElementById("weather");
+
+      status.textContent = "天気を取得しています...";
+      container.replaceChildren();
+
+      try {
+        const geoResponse = await fetch(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=ja&format=json`
+        );
+
+        if (!geoResponse.ok) throw new Error("都市検索に失敗しました");
+
+        const geo = await geoResponse.json();
+        if (!geo.results?.length) {
+          status.textContent = "都市が見つかりませんでした。";
+          return;
+        }
+
+        const place = geo.results[0];
+        const weatherUrl =
+          `https://api.open-meteo.com/v1/forecast` +
+          `?latitude=${place.latitude}&longitude=${place.longitude}` +
+          `&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+          `&timezone=auto&forecast_days=7`;
+
+        const weatherResponse = await fetch(weatherUrl);
+        if (!weatherResponse.ok) throw new Error("天気情報の取得に失敗しました");
+
+        const data = await weatherResponse.json();
+        const current = data.current;
+        const daily = data.daily;
+
+        status.textContent =
+          `${place.name}${place.admin1 ? "・" + place.admin1 : ""}${place.country ? "、" + place.country : ""}`;
+
+        const locationName = document.createElement("div");
+        locationName.innerHTML = `
+          <div class="current">
+            <div class="weather-icon">${weatherIcon(current.weather_code)}</div>
+            <div>
+              <div>${weatherDescriptions[current.weather_code] || "天気不明"}</div>
+              <div class="temperature">${Math.round(current.temperature_2m)}°C</div>
+              <div>体感 ${Math.round(current.apparent_temperature)}°C</div>
+              <div class="details">
+                <div class="detail">湿度<br><strong>${current.relative_humidity_2m}%</strong></div>
+                <div class="detail">風速<br><strong>${Math.round(current.wind_speed_10m)} km`*
+
