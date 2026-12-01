@@ -252,5 +252,47 @@
               <div>体感 ${Math.round(current.apparent_temperature)}°C</div>
               <div class="details">
                 <div class="detail">湿度<br><strong>${current.relative_humidity_2m}%</strong></div>
-                <div class="detail">風速<br><strong>${Math.round(current.wind_speed_10m)} km`*
-
+                <div class="detail">風速<br><strong>${Math.round(current.wind_speed_10m)} km/h</strong></div>
+                <div class="detail">降水確率<br><strong>${daily.precipitation_probability_max[0]}%</strong></div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const forecast = document.createElement("div");
+        forecast.className = "forecast";
+
+        daily.time.forEach((dateText, index) => {
+          const date = new Date(dateText + "T12:00:00");
+          const dayName = new Intl.DateTimeFormat("ja-JP", {
+            weekday: "short",
+            month: "numeric",
+            day: "numeric"
+          }).format(date);
+
+          const card = document.createElement("div");
+          card.className = "day";
+          card.innerHTML = `
+            <strong>${dayName}</strong>
+            <div class="day-icon">${weatherIcon(daily.weather_code[index])}</div>
+            <div><strong>${Math.round(daily.temperature_2m_max[index])}°</strong>
+            / ${Math.round(daily.temperature_2m_min[index])}°</div>
+            <small>☔ ${daily.precipitation_probability_max[index]}%</small>
+          `;
+          forecast.appendChild(card);
+        });
+
+        container.append(locationName, forecast);
+      } catch (error) {
+        status.textContent = "情報を取得できませんでした。通信環境を確認してください。";
+        console.error(error);
+      }
+    }
+
+   document.getElementById("search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  searchCity(document.getElementById("city").value.trim());
+});
+  </script>
+</body>
+</html>
