@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画面ミラー</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font-family: system-ui, sans-serif; background: #101827; color: #f8fafc; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: #17233a; border-bottom: 1px solid #2d3b55; }
+    header a { color: #93c5fd; text-decoration: none; }
+    main { max-width: 900px; margin: 0 auto; padding: 20px; }
+    .panel { background: #1b2942; border: 1px solid #33445f; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input { min-width: 0; border: 1px solid #526681; border-radius: 8px; background: #101827; color: white; padding: 11px 12px; }
+    #code { width: 150px; font-size: 20px; letter-spacing: 6px; text-align: center; }
+    #supabaseUrl, #supabaseKey { width: min(100%, 420px); }
+    button { border: 0; border-radius: 8px; padding: 11px 14px; background: #2563eb; color: white; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #475569; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    #roomCode { display: none; margin: 8px 0 0; font-size: 34px; letter-spacing: 10px; }
+    #status { min-height: 24px; color: #bfdbfe; }
+    #videoWrap { display: none; background: #020617; border-radius: 12px; overflow: hidden; }
+    video { width: 100%; max-height: 70vh; background: #020617; }
+    .warning { color: #fde68a; font-size: 14px; }
+    @media (max-width: 600px) { .row { align-items: stretch; } input, button { width: 100%; } }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>画面ミラー</strong>
+    <a href="index.html">ホーム</a>
+  </header>
+
+  <main>
+    <section class="panel" id="configPanel">
+      <h2>Supabase設定</h2>
+      <p>Project URLとanon public keyを入力してください。</p>
+      <div class="row">
+        <input id="supabaseUrl" type="url" placeholder="https://xxxx.supabase.co">
+        <input id="supabaseKey" type="password" placeholder="anon public key">
+        <button id="saveConfig">保存</button>
+      </div>
+      <p class="warning">鍵は公開されます。service_role keyは絶対に入力しないでください。</p>
+    </section>
+
+    <section class="panel">
+      <div class="row">
+        <button id="hostButton">画面を共有してコードを作る</button>
+        <input id="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="123456" aria-label="6桁のルームコード">
+        <button id="joinButton">コードで参加</button>
+      </div>
+      <h1 id="roomCode"></h1>
+      <p id="status">Supabase設定が必要です。</p>
+    </section>
+
+    <section class="panel" id="videoWrap">
+      <video id="video" autoplay playsinline muted></video>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const urlInput = document.getElementById('supabaseUrl');
+    const keyInput = document.getElementById('supabaseKey');
+    const saveConfig = document.getElementById('saveConfig');
+    const hostButton = document.getElementById('hostButton');
+    const joinButton = document.getElementById('joinButton');
+    const codeInput = document.getElementById('code');
+    const roomCodeLabel = document.getElementById('roomCode');
+    const statusLabel = document.getElementById('status');
+    const videoWrap = document.getElementById('videoWrap');
+    const video = document.getElementById('video');
+
+    let supabase;
+    let channel;
+    let peer;
+    let localStream;
+    let roomCode = '';
+    let role = '';
+
+    urlInput.value = localStorage.getItem('storm_supabase_url') || '';
+    keyInput.value = localStorage.getItem('storm_supabase_key') || '';
+
+    function setStatus(message) {
+      statusLabel.textContent = message;
+    }
+
+    function initSupabase() {
+      const url = urlInput.value.trim();
+      const key = keyInput.value.trim();
+      if (!url || !key) throw new Error('Supabase URLとanon public keyを入力してください。');
+      if (!window.supabase) throw new Error('Supabaseライブラリを読み込めませんでした。');
+      supabase = window.supabase.createClient(url, key);
+    }
+
+    function initializeFromStorage() {
+      if (urlInput.value && keyInput.value) {
+        try {
+          initSupabase();
+          setStatus('準備できました。画面共有を開始するか、コードで参加してください。');
+        } catch (error) {
+          setStatus(error.message);
+        }
+      }
+    }
+
+    saveConfig.addEventListener('click', () => {
+      try {
+        initSupabase();
+        localStorage.setItem('storm_supabase_url', urlInput.value.trim());
+        localStorage.setItem('storm_supabase_key', keyInput.value.trim());
+        setStatus('Supabase設定を保存しました。');
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+
+    function makeRoomCode() {
+      return String(Math.floor(100000 + Math.random() * 900000));
+    }
+
+    function createPeer() {
+      const pc = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+      });
+
+      pc.onicecandidate = event => {
+        if (!event.candidate) return;
+        channel.send({
+          type: 'broadcast',
+          event: 'signal',
+          payload: { type: 'ice', candidate: event.candidate }
+        });
+      };
+
+      pc.onconnectionstatechange = () => {
+        setStatus(`接続状態: ${pc.connectionState}`);
+      };
+
+      pc.ontrack = event => {
+        video.srcObject = event.streams[0];
+        videoWrap.style.display = 'block';
+        setStatus('画面を受信しています。');
+      };
+
+      if (localStream) {
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+      }
+
+      return pc;
+    }
+
+    function subscribeToRoom(code, isHost) {
+      roomCode = code;
+      role = isHost ? 'host' : 'viewer';
+      roomCodeLabel.style.display = 'block';
+      roomCodeLabel.textContent = code;
+      codeInput.value = code;
+
+      channel = supabase.channel(`storm-mirror-${code}`, {
+        config: { broadcast: { self: false } }
+      });
+
+      channel.on('broadcast', { event: 'signal' }, async ({ payload }) => {
+        if (!payload) return;
+
+        if (payload.type === 'ready') {
+          if (role === 'viewer') {
+            await channel.send({ type: 'broadcast', event: 'signal', payload: { type: 'join' } });
+          }
+        }
+
+        if (payload.type === 'join' && role === 'host') {
+          if (!localStream) return;
+          peer = peer || createPeer();
+          const offer = await peer.createOffer();
+          await peer.setLocalDescription(offer);
+          await channel.send({
+            type: 'broadcast',
+            event: 'signal',
+            payload: { type: 'offer', sdp: offer }
+          });
+          setStatus('受信側に接続しています。');
+        }
+
+        if (payload.type === 'offer' && role === 'viewer') {
+          peer = peer || createPeer();
+          await peer.setRemoteDescription(payload.sdp);
+          const answer = await peer.createAnswer();
+          await peer.setLocalDescription(answer);
+          await channel.send({
+            type: 'broadcast',
+            event: 'signal',
+            payload: { type: 'answer', sdp: answer }
+          });
+          setStatus('共有画面へ接続しています。');
+        }
+
+        if (payload.type === 'answer' && role === 'host' && peer) {
+          await peer.setRemoteDescription(payload.sdp);
+        }
+
+        if (payload.type === 'ice' && peer && payload.candidate) {
+          try {
+            await peer.addIceCandidate(payload.candidate);
+          } catch (error) {
+            console.error(error);
+          }
+        }
+      });
+
+      channel.subscribe(status => {
+        if (status === 'SUBSCRIBED') {
+          setStatus(isHost ? 'ルーム作成済み。画面共有を開始してください。' : 'ルームに参加しました。画面共有を待っています。');
+          if (!isHost) {
+            channel.send({ type: 'broadcast', event: 'signal', payload: { type: 'join' } });
+          }
+        }
+      });
+
+      return channel;
+    }
+
+    hostButton.addEventListener('click', async () => {
+      try {
+        initSupabase();
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          throw new Error('このブラウザは画面共有に対応していません。');
+        }
+
+        localStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 30, max: 60 } },
+          audio: false
+        });
+
+        roomCode = makeRoomCode();
+        subscribeToRoom(roomCode, true);
+
+        localStream.getVideoTracks()[0].addEventListener('ended', () => {
+          setStatus('画面共有を終了しました。');
+          roomCodeLabel.textContent = '';
+          roomCodeLabel.style.display = 'none';
+          if (peer) peer.close();
+          if (channel) supabase.removeChannel(channel);
+          peer = null;
+          channel = null;
+          localStream = null;
+        });
+
+        setTimeout(async () => {
+          await channel.send({ type: 'broadcast', event: 'signal', payload: { type: 'ready' } });
+        }, 500);
+
+        setStatus(`ルームコード: ${roomCode}`);
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+
+    joinButton.addEventListener('click', () => {
+      try {
+        initSupabase();
+        const code = codeInput.value.replace(/[^0-9]/g, '');
+        if (!/^\d{6}$/.test(code)) throw new Error('6桁の数字コードを入力してください。');
+        subscribeToRoom(code, false);
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+
+    initializeFromStorage();
+  </script>
+</body>
+</html>
