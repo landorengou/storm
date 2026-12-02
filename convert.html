@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="長さ・重さ・温度・体積をかんたんに変換できる単位変換ツールです。">
+  <title>単位変換 | storm</title>
+  <link rel="icon" href="mansyuboal-_1_.ico">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .converter {
+      max-width: 620px;
+      margin: 24px auto;
+      padding: 24px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 6px 18px rgba(21, 91, 131, 0.15);
+      text-align: left;
+    }
+
+    .converter label {
+      display: block;
+      margin: 16px 0 7px;
+      color: #173b50;
+      font-weight: bold;
+    }
+
+    .converter select,
+    .converter input {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border: 1px solid #cfe2ed;
+      border-radius: 10px;
+      background: #fff;
+      color: #173b50;
+      font: inherit;
+    }
+
+    .unit-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: end;
+      gap: 12px;
+    }
+
+    .unit-row button,
+    .converter-actions button {
+      min-height: 48px;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #2389c2;
+      color: #fff;
+      font: inherit;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .unit-row button { margin-bottom: 0; }
+    .converter-actions { display: flex; gap: 10px; margin-top: 20px; }
+    #copy-result { background: #e9f4fb; color: #173b50; }
+
+    .result-box {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 12px;
+      background: #edf7fc;
+    }
+
+    .result-label { margin: 0 0 6px; color: #607681; font-size: .9rem; }
+    #result { margin: 0; color: #155b83; font-size: clamp(1.5rem, 6vw, 2rem); font-weight: bold; overflow-wrap: anywhere; }
+    #status { min-height: 1.5em; margin-bottom: 0; color: #155b83; }
+
+    @media (max-width: 520px) {
+      .converter { padding: 16px; }
+      .unit-row { grid-template-columns: 1fr; }
+      .unit-row button { justify-self: center; }
+    }
+  </style>
+</head>
+<body>
+  <main class="site-main">
+    <h1>単位変換</h1>
+    <p>長さ・重さ・温度・体積の単位をかんたんに変換できます。</p>
+
+    <section class="converter" aria-label="単位変換ツール">
+      <label for="category">変換する種類</label>
+      <select id="category">
+        <option value="length">長さ</option>
+        <option value="mass">重さ</option>
+        <option value="temperature">温度</option>
+        <option value="volume">体積</option>
+      </select>
+
+      <label for="amount">数値</label>
+      <input id="amount" type="number" step="any" value="1" inputmode="decimal" aria-label="変換する数値">
+
+      <div class="unit-row">
+        <div>
+          <label for="from-unit">変換元</label>
+          <select id="from-unit"></select>
+        </div>
+        <button id="swap" type="button" aria-label="変換元と変換先を入れ替え">⇄</button>
+        <div>
+          <label for="to-unit">変換先</label>
+          <select id="to-unit"></select>
+        </div>
+      </div>
+
+      <div class="result-box" aria-live="polite">
+        <p class="result-label">変換結果</p>
+        <p id="result">—</p>
+      </div>
+      <div class="converter-actions">
+        <button id="copy-result" type="button">結果をコピー</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <a class="home-link" href="index.html">トップへ戻る</a>
+  </main>
+  <footer class="site-footer">storm</footer>
+
+  <script>
+    const units = {
+      length: [
+        { id: 'mm', name: 'ミリメートル (mm)', factor: 0.001 },
+        { id: 'cm', name: 'センチメートル (cm)', factor: 0.01 },
+        { id: 'm', name: 'メートル (m)', factor: 1 },
+        { id: 'km', name: 'キロメートル (km)', factor: 1000 },
+        { id: 'in', name: 'インチ (in)', factor: 0.0254 },
+        { id: 'ft', name: 'フィート (ft)', factor: 0.3048 },
+        { id: 'yd', name: 'ヤード (yd)', factor: 0.9144 },
+        { id: 'mi', name: 'マイル (mi)', factor: 1609.344 }
+      ],
+      mass: [
+        { id: 'mg', name: 'ミリグラム (mg)', factor: 0.001 },
+        { id: 'g', name: 'グラム (g)', factor: 1 },
+        { id: 'kg', name: 'キログラム (kg)', factor: 1000 },
+        { id: 'oz', name: 'オンス (oz)', factor: 28.349523125 },
+        { id: 'lb', name: 'ポンド (lb)', factor: 453.59237 }
+      ],
+      temperature: [
+        { id: 'c', name: '摂氏 (°C)' },
+        { id: 'f', name: '華氏 (°F)' },
+        { id: 'k', name: 'ケルビン (K)' }
+      ],
+      volume: [
+        { id: 'ml', name: 'ミリリットル (mL)', factor: 0.001 },
+        { id: 'l', name: 'リットル (L)', factor: 1 },
+        { id: 'm3', name: '立方メートル (m³)', factor: 1000 },
+        { id: 'tsp', name: '小さじ (US tsp)', factor: 0.00492892159375 },
+        { id: 'tbsp', name: '大さじ (US tbsp)', factor: 0.01478676478125 },
+        { id: 'cup', name: 'カップ (US cup)', factor: 0.2365882365 },
+        { id: 'gal', name: 'ガロン (US gal)', factor: 3.785411784 }
+      ]
+    };
+
+    const categorySelect = document.getElementById('category');
+    const amountInput = document.getElementById('amount');
+    const fromSelect = document.getElementById('from-unit');
+    const toSelect = document.getElementById('to-unit');
+    const resultView = document.getElementById('result');
+    const status = document.getElementById('status');
+
+    function fillUnits(keepSelection = false) {
+      const categoryUnits = units[categorySelect.value];
+      const previousFrom = keepSelection ? fromSelect.value : '';
+      const previousTo = keepSelection ? toSelect.value : '';
+      fromSelect.replaceChildren();
+      toSelect.replaceChildren();
+
+      categoryUnits.forEach(unit => {
+        const fromOption = new Option(unit.name, unit.id);
+        const toOption = new Option(unit.name, unit.id);
+        fromSelect.add(fromOption);
+        toSelect.add(toOption);
+      });
+
+      if (categoryUnits.some(unit => unit.id === previousFrom)) fromSelect.value = previousFrom;
+      if (categoryUnits.some(unit => unit.id === previousTo)) toSelect.value = previousTo;
+      else toSelect.selectedIndex = Math.min(1, categoryUnits.length - 1);
+      convert();
+    }
+
+    function convertTemperature(value, from, to) {
+      let celsius;
+      if (from === 'c') celsius = value;
+      if (from === 'f') celsius = (value - 32) * 5 / 9;
+      if (from === 'k') celsius = value - 273.15;
+      if (to === 'c') return celsius;
+      if (to === 'f') return celsius * 9 / 5 + 32;
+      return celsius + 273.15;
+    }
+
+    function formatNumber(value) {
+      if (!Number.isFinite(value)) return '変換できません';
+      const rounded = Number.parseFloat(value.toPrecision(10));
+      return new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 10 }).format(rounded);
+    }
+
+    function convert() {
+      const value = Number(amountInput.value);
+      if (amountInput.value.trim() === '' || !Number.isFinite(value)) {
+        resultView.textContent = '数値を入力してください';
+        return;
+      }
+
+      const category = categorySelect.value;
+      const from = fromSelect.value;
+      const to = toSelect.value;
+      let converted;
+
+      if (category === 'temperature') {
+        converted = convertTemperature(value, from, to);
+        if (to === 'k' && converted < 0) {
+          resultView.textContent = '絶対零度より低い温度です';
+          return;
+        }
+      } else {
+        const categoryUnits = units[category];
+        const fromUnit = categoryUnits.find(unit => unit.id === from);
+        const toUnit = categoryUnits.find(unit => unit.id === to);
+        converted = value * fromUnit.factor / toUnit.factor;
+      }
+
+      resultView.textContent = `${formatNumber(converted)} ${toSelect.options[toSelect.selectedIndex].text.match(/\(([^)]+)\)/)?.[1] || ''}`.trim();
+      status.textContent = '';
+    }
+
+    categorySelect.addEventListener('change', () => fillUnits());
+    amountInput.addEventListener('input', convert);
+    fromSelect.addEventListener('change', convert);
+    toSelect.addEventListener('change', convert);
+
+    document.getElementById('swap').addEventListener('click', () => {
+      const previousFrom = fromSelect.value;
+      fromSelect.value = toSelect.value;
+      toSelect.value = previousFrom;
+      convert();
+    });
+
+    document.getElementById('copy-result').addEventListener('click', async () => {
+      const text = resultView.textContent;
+      if (!text || text.startsWith('数値を') || text.startsWith('絶対零度') || text === '変換できません') {
+        status.textContent = 'コピーできる変換結果がありません。';
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = '変換結果をコピーしました。';
+      } catch {
+        status.textContent = 'コピーできませんでした。';
+      }
+    });
+
+    fillUnits();
+  </script>
+</body>
+</html>
