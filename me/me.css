@@ -26,3 +26,29 @@ button {
 button:hover {
   background-color: #53a792;
 }
+
+.sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 70vh; /* 画面の70%の高さ */
+  background-color: #ffffff;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  box-shadow: 0 -4px 15px rgba(0, 0, 0, 0.15);
+  
+  /* 初期状態：自分の高さ分だけ下に隠す */
+  transform: translateY(100%);
+  /* アニメーションの速度と動き方 */
+  transition: transform 0.3s ease-out;
+}
+
+/* JSでこのクラスがつくと元の位置（画面内）に戻る */
+.sheet.is-open {
+  transform: translateY(0);
+}
+
+.sheet-content {
+  padding: 24px;
+}
