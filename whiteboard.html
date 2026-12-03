@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ホワイトボード | storm</title>
   <style>
-    :root { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#173b50; }
+    :root { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#173b50; }
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; background:#edf7fc; display:flex; flex-direction:column; }
     .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; background:#fff; border-bottom:1px solid #bcd7e5; }
@@ -15,7 +15,8 @@
     button:hover, button.active { background:#2389c2; color:#fff; }
     button:disabled { opacity:.5; cursor:not-allowed; }
     input[type="color"] { width:46px; height:40px; border:1px solid #bfd7e5; border-radius:9px; background:#fff; padding:3px; cursor:pointer; }
-    input[type="range"] { width:105px; }
+    input[type="range"] { width:90px; }
+    input[type="number"] { width:70px; min-height:38px; border:1px solid #bfd7e5; border-radius:8px; padding:5px; font:inherit; }
     label { font-size:.9rem; font-weight:700; white-space:nowrap; }
     .canvas-wrap { flex:1; min-height:480px; padding:16px; }
     canvas { display:block; width:100%; height:650px; min-height:300px; background:#fff; border:1px solid #bfd7e5; border-radius:14px; box-shadow:0 8px 24px rgba(21,91,131,.12); touch-action:none; cursor:crosshair; }
@@ -24,7 +25,8 @@
       .toolbar h1 { width:100%; text-align:center; }
       .toolbar { justify-content:center; }
       .canvas-wrap { padding:8px; }
-      input[type="range"] { width:75px; }
+      input[type="range"] { width:65px; }
+      input[type="number"] { width:58px; }
     }
   </style>
 </head>
@@ -37,19 +39,25 @@
       <button id="text-tool" type="button" aria-pressed="false">テキスト</button>
     </div>
     <div class="tool-group">
-      <label for="color">色</label>
+      <label for="color">描画色</label>
       <input id="color" type="color" value="#173b50">
+    </div>
+    <div class="tool-group">
+      <label for="background-color">背景色</label>
+      <input id="background-color" type="color" value="#ffffff" aria-label="ホワイトボードの背景色">
     </div>
     <div class="tool-group">
       <label for="width">太さ <span id="width-value">5</span>px</label>
       <input id="width" type="range" min="1" max="100" value="5">
     </div>
     <div class="tool-group">
-      <label for="text-size">文字 <span id="text-size-value">32</span>px</label>
-      <input id="text-size" type="range" min="12" max="120" value="32">
+      <label for="text-size">文字サイズ</label>
+      <input id="text-size" type="range" min="8" max="160" value="32" aria-label="文字サイズ">
+      <input id="text-size-number" type="number" min="8" max="160" value="32" aria-label="文字サイズ（ピクセル）">
+      <span>px</span>
     </div>
     <div class="tool-group">
-      <label for="board-height">ボード高さ <span id="board-height-value">650</span>px</label>
+      <label for="board-height">高さ <span id="board-height-value">650</span>px</label>
       <input id="board-height" type="range" min="300" max="1600" step="50" value="650">
     </div>
     <button id="undo" type="button" title="元に戻す (Ctrl+Z)" disabled>↶ 元に戻す</button>
@@ -69,10 +77,11 @@
     const eraserButton = document.getElementById('eraser');
     const textButton = document.getElementById('text-tool');
     const colorInput = document.getElementById('color');
+    const backgroundInput = document.getElementById('background-color');
     const widthInput = document.getElementById('width');
     const widthValue = document.getElementById('width-value');
     const textSizeInput = document.getElementById('text-size');
-    const textSizeValue = document.getElementById('text-size-value');
+    const textSizeNumber = document.getElementById('text-size-number');
     const boardHeightInput = document.getElementById('board-height');
     const boardHeightValue = document.getElementById('board-height-value');
     const undoButton = document.getElementById('undo');
@@ -99,14 +108,11 @@
     function restoreState(dataUrl) {
       const image = new Image();
       image.onload = () => {
-        const bounds = canvas.getBoundingClientRect();
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.restore();
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, bounds.width, bounds.height);
-        ctx.drawImage(image, 0, 0, bounds.width, bounds.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
       };
       image.src = dataUrl;
     }
@@ -120,9 +126,6 @@
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, bounds.width, bounds.height);
-
       if (snapshot) {
         const image = new Image();
         image.onload = () => ctx.drawImage(image, 0, 0, bounds.width, bounds.height);
@@ -142,7 +145,7 @@
         if (text === null || text.length === 0) return;
         saveState();
         const point = pointFromEvent(event);
-        const fontSize = Number(textSizeInput.value);
+        const fontSize = Number(textSizeNumber.value);
         ctx.fillStyle = colorInput.value;
         ctx.font = `bold ${fontSize}px sans-serif`;
         ctx.textBaseline = 'top';
@@ -192,6 +195,12 @@
       canvas.style.cursor = tool === 'text' ? 'text' : 'crosshair';
     }
 
+    function setTextSize(value) {
+      const size = Math.max(8, Math.min(160, Number(value) || 32));
+      textSizeInput.value = String(size);
+      textSizeNumber.value = String(size);
+    }
+
     function undo() {
       if (!undoStack.length) return;
       redoStack.push(canvas.toDataURL('image/png'));
@@ -212,7 +221,10 @@
     undoButton.addEventListener('click', undo);
     redoButton.addEventListener('click', redo);
     widthInput.addEventListener('input', () => widthValue.textContent = widthInput.value);
-    textSizeInput.addEventListener('input', () => textSizeValue.textContent = textSizeInput.value);
+    textSizeInput.addEventListener('input', () => setTextSize(textSizeInput.value));
+    textSizeNumber.addEventListener('input', () => setTextSize(textSizeNumber.value));
+    textSizeNumber.addEventListener('change', () => setTextSize(textSizeNumber.value));
+    backgroundInput.addEventListener('input', () => { canvas.style.backgroundColor = backgroundInput.value; });
     boardHeightInput.addEventListener('input', () => {
       boardHeightValue.textContent = boardHeightInput.value;
       canvas.style.height = `${boardHeightInput.value}px`;
@@ -240,19 +252,20 @@
     document.getElementById('clear').addEventListener('click', () => {
       if (!confirm('ホワイトボードをすべて消去しますか？')) return;
       saveState();
-      const bounds = canvas.getBoundingClientRect();
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, bounds.width, bounds.height);
     });
 
     document.getElementById('download').addEventListener('click', () => {
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = canvas.width;
+      exportCanvas.height = canvas.height;
+      const exportContext = exportCanvas.getContext('2d');
+      exportContext.fillStyle = backgroundInput.value;
+      exportContext.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      exportContext.drawImage(canvas, 0, 0);
       const link = document.createElement('a');
       link.download = `whiteboard-${new Date().toISOString().slice(0,10)}.png`;
-      link.href = canvas.toDataURL('image/png');
+      link.href = exportCanvas.toDataURL('image/png');
       link.click();
     });
 
