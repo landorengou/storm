@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ホワイトボード | storm</title>
+  <style>
+    :root { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#173b50; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:#edf7fc; display:flex; flex-direction:column; }
+    .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; background:#fff; border-bottom:1px solid #bcd7e5; }
+    .toolbar h1 { margin:0 auto 0 4px; font-size:1.25rem; }
+    .tool-group { display:flex; align-items:center; gap:7px; }
+    button { min-height:40px; border:0; border-radius:9px; padding:8px 12px; background:#e9f4fb; color:#173b50; font:inherit; font-weight:700; cursor:pointer; }
+    button:hover, button.active { background:#2389c2; color:#fff; }
+    input[type="color"] { width:46px; height:40px; border:1px solid #bfd7e5; border-radius:9px; background:#fff; padding:3px; cursor:pointer; }
+    input[type="range"] { width:110px; }
+    label { font-size:.9rem; font-weight:700; }
+    .canvas-wrap { flex:1; min-height:480px; padding:16px; }
+    canvas { display:block; width:100%; height:calc(100vh - 170px); min-height:430px; background:#fff; border:1px solid #bfd7e5; border-radius:14px; box-shadow:0 8px 24px rgba(21,91,131,.12); touch-action:none; cursor:crosshair; }
+    .home { color:#155b83; font-weight:700; text-decoration:none; }
+    @media (max-width:620px) {
+      .toolbar h1 { width:100%; text-align:center; }
+      .toolbar { justify-content:center; }
+      .canvas-wrap { padding:8px; }
+      canvas { height:calc(100vh - 230px); min-height:380px; }
+      input[type="range"] { width:80px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <h1>ホワイトボード</h1>
+    <div class="tool-group">
+      <button id="pen" class="active" type="button">ペン</button>
+      <button id="eraser" type="button">消しゴム</button>
+    </div>
+    <div class="tool-group">
+      <label for="color">色</label>
+      <input id="color" type="color" value="#173b50">
+    </div>
+    <div class="tool-group">
+      <label for="width">太さ <span id="width-value">5</span>px</label>
+      <input id="width" type="range" min="1" max="40" value="5">
+    </div>
+    <button id="clear" type="button">全消去</button>
+    <button id="download" type="button">画像保存</button>
+    <a class="home" href="index.html">トップへ</a>
+  </header>
+  <main class="canvas-wrap">
+    <canvas id="board" aria-label="お絵描き用ホワイトボード"></canvas>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const penButton = document.getElementById('pen');
+    const eraserButton = document.getElementById('eraser');
+    const colorInput = document.getElementById('color');
+    const widthInput = document.getElementById('width');
+    const widthValue = document.getElementById('width-value');
+
+    let drawing = false;
+    let tool = 'pen';
+
+    function resizeCanvas() {
+      const snapshot = canvas.width && canvas.height ? canvas.toDataURL() : null;
+      const rect = canvas.getBoundingRect;
+      const bounds = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(bounds.width * ratio);
+      canvas.height = Math.round(bounds.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, bounds.width, bounds.height);
+
+      if (snapshot) {
+        const image = new Image();
+        image.onload = () => ctx.drawImage(image, 0, 0, bounds.width, bounds.height);
+        image.src = snapshot;
+      }
+    }
+
+    function pointFromEvent(event) {
+      const rect = canvas.getBoundingClientRect();
+      const pointer = event.touches ? event.touches[0] : event;
+      return { x:pointer.clientX - rect.left, y:pointer.clientY - rect.top };
+    }
+
+    function startDrawing(event) {
+      event.preventEvent?.();
+      event.preventDefault();
+      drawing = true;
+      const point = pointFromEvent(event);
+      ctx.beginPath();
+      ctx.moveTo(point.x, point.y);
+    }
+
+    function draw(event) {
+      if (!drawing) return;
+      event.preventDefault();
+      const point = pointFromEvent(event);
+      ctx.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+      ctx.strokeStyle = colorInput.value;
+      ctx.lineWidth = Number(widthInput.value);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+    }
+
+    function stopDrawing() {
+      if (!drawing) return;
+      drawing = false;
+      ctx.closePath();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    function setTool(nextTool) {
+      tool = nextTool;
+      penButton.classList.toggle('active', tool === 'pen');
+      eraserButton.classList.toggle('active', tool === 'eraser');
+    }
+
+    penButton.addEventListener('click', () => setTool('pen'));
+    eraserButton.addEventListener('click', () => setTool('eraser'));
+    widthInput.addEventListener('input', () => widthValue.textContent = widthInput.value);
+
+    canvas.addEventListener('pointerdown', startDrawing);
+    canvas.addEventListener('pointermove', draw);
+    canvas.addEventListener('pointerup', stopDrawing);
+    canvas.addEventListener('pointerleave', stopDrawing);
+    canvas.addEventListener('pointercancel', stopDrawing);
+
+    document.getElementById('clear').addEventListener('click', () => {
+      if (!confirm('ホワイトボードをすべて消去しますか？')) return;
+      const bounds = canvas.getBoundingClientRect();
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, bounds.width, bounds.height);
+    });
+
+    document.getElementById('download').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `whiteboard-${new Date().toISOString().slice(0,10)}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+  </script>
+</body>
+</html>
