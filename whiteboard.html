@@ -15,17 +15,16 @@
     button:hover, button.active { background:#2389c2; color:#fff; }
     button:disabled { opacity:.5; cursor:not-allowed; }
     input[type="color"] { width:46px; height:40px; border:1px solid #bfd7e5; border-radius:9px; background:#fff; padding:3px; cursor:pointer; }
-    input[type="range"] { width:110px; }
-    label { font-size:.9rem; font-weight:700; }
+    input[type="range"] { width:105px; }
+    label { font-size:.9rem; font-weight:700; white-space:nowrap; }
     .canvas-wrap { flex:1; min-height:480px; padding:16px; }
-    canvas { display:block; width:100%; height:calc(100vh - 170px); min-height:430px; background:#fff; border:1px solid #bfd7e5; border-radius:14px; box-shadow:0 8px 24px rgba(21,91,131,.12); touch-action:none; cursor:crosshair; }
+    canvas { display:block; width:100%; height:650px; min-height:300px; background:#fff; border:1px solid #bfd7e5; border-radius:14px; box-shadow:0 8px 24px rgba(21,91,131,.12); touch-action:none; cursor:crosshair; }
     .home { color:#155b83; font-weight:700; text-decoration:none; }
     @media (max-width:620px) {
       .toolbar h1 { width:100%; text-align:center; }
       .toolbar { justify-content:center; }
       .canvas-wrap { padding:8px; }
-      canvas { height:calc(100vh - 230px); min-height:380px; }
-      input[type="range"] { width:80px; }
+      input[type="range"] { width:75px; }
     }
   </style>
 </head>
@@ -43,10 +42,18 @@
     </div>
     <div class="tool-group">
       <label for="width">太さ <span id="width-value">5</span>px</label>
-      <input id="width" type="range" min="1" max="40" value="5">
+      <input id="width" type="range" min="1" max="100" value="5">
+    </div>
+    <div class="tool-group">
+      <label for="text-size">文字 <span id="text-size-value">32</span>px</label>
+      <input id="text-size" type="range" min="12" max="120" value="32">
+    </div>
+    <div class="tool-group">
+      <label for="board-height">ボード高さ <span id="board-height-value">650</span>px</label>
+      <input id="board-height" type="range" min="300" max="1600" step="50" value="650">
     </div>
     <button id="undo" type="button" title="元に戻す (Ctrl+Z)" disabled>↶ 元に戻す</button>
-    <button id="redo" type="button" title="やり直す (Ctrl+Y)" disabled>↷ やり直し</button>
+    <button id="redo" type="button" title="やり直し (Ctrl+Y)" disabled>↷ やり直し</button>
     <button id="clear" type="button">全消去</button>
     <button id="download" type="button">画像保存</button>
     <a class="home" href="index.html">トップへ</a>
@@ -64,6 +71,10 @@
     const colorInput = document.getElementById('color');
     const widthInput = document.getElementById('width');
     const widthValue = document.getElementById('width-value');
+    const textSizeInput = document.getElementById('text-size');
+    const textSizeValue = document.getElementById('text-size-value');
+    const boardHeightInput = document.getElementById('board-height');
+    const boardHeightValue = document.getElementById('board-height-value');
     const undoButton = document.getElementById('undo');
     const redoButton = document.getElementById('redo');
 
@@ -131,11 +142,12 @@
         if (text === null || text.length === 0) return;
         saveState();
         const point = pointFromEvent(event);
+        const fontSize = Number(textSizeInput.value);
         ctx.fillStyle = colorInput.value;
-        ctx.font = `bold ${Math.max(14, Number(widthInput.value) * 4)}px sans-serif`;
+        ctx.font = `bold ${fontSize}px sans-serif`;
         ctx.textBaseline = 'top';
         text.split('\n').forEach((line, index) => {
-          ctx.fillText(line, point.x, point.y + index * Math.max(14, Number(widthInput.value) * 4) * 1.25);
+          ctx.fillText(line, point.x, point.y + index * fontSize * 1.25);
         });
         return;
       }
@@ -200,6 +212,12 @@
     undoButton.addEventListener('click', undo);
     redoButton.addEventListener('click', redo);
     widthInput.addEventListener('input', () => widthValue.textContent = widthInput.value);
+    textSizeInput.addEventListener('input', () => textSizeValue.textContent = textSizeInput.value);
+    boardHeightInput.addEventListener('input', () => {
+      boardHeightValue.textContent = boardHeightInput.value;
+      canvas.style.height = `${boardHeightInput.value}px`;
+      resizeCanvas();
+    });
 
     document.addEventListener('keydown', (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
